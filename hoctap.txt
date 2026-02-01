@@ -1,0 +1,571 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>TKHA_VIP2026 - Ôn Luyện Đỉnh Cao</title>
+    
+    <!-- 1. Cấu hình Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;700;900&display=swap');
+        body { font-family: 'Outfit', sans-serif; background: #f0fdf4; color: #1e293b; }
+        .glass { background: rgba(255,255,255,0.7); backdrop-filter: blur(20px); border: 1px solid rgba(255,255,255,0.8); }
+        .bg-pattern { background-image: radial-gradient(#10b981 1px, transparent 1px), radial-gradient(#f97316 1px, transparent 1px); background-size: 20px 20px; background-position: 0 0, 10px 10px; opacity: 0.1; }
+        @keyframes scaleIn { from { opacity: 0; transform: scale(0.95); } to { opacity: 1; transform: scale(1); } }
+        .animate-scale-in { animation: scaleIn 0.3s ease-out forwards; }
+        /* Tùy chỉnh thanh cuộn */
+        ::-webkit-scrollbar { width: 8px; }
+        ::-webkit-scrollbar-track { background: #f1f5f9; }
+        ::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 4px; }
+        ::-webkit-scrollbar-thumb:hover { background: #94a3b8; }
+    </style>
+
+    <!-- 2. Thư viện React & Babel -->
+    <script crossorigin src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
+    <script crossorigin src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
+    <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+
+    <!-- 3. Thư viện Icon Lucide -->
+    <script src="https://unpkg.com/lucide-react/dist/umd/lucide-react.js"></script>
+
+    <!-- 4. Cấu hình MathJax -->
+    <script>
+        window.MathJax = {
+            tex: {
+                inlineMath: [['$', '$'], ['\\(', '\\)']],
+                displayMath: [['$$', '$$'], ['\\[', '\\]']],
+                processEscapes: true,
+            },
+            options: {
+                renderActions: { addMenu: [] }
+            },
+            startup: { typeset: false }
+        };
+    </script>
+    <script id="MathJax-script" async src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-mml-chtml.js"></script>
+</head>
+<body>
+    <div id="root"></div>
+
+    <!-- CODE ỨNG DỤNG -->
+    <script type="text/babel">
+        const { useState, useEffect, useCallback, useRef } = React;
+        
+        // Lấy Icons từ thư viện global
+        const { 
+            ChevronRight, Loader2, Sparkles, Trophy, CheckCircle2, XCircle, 
+            Volume2, StopCircle, BookOpen, Lock, Clock, Home, Target, 
+            Zap, Flag, CheckSquare, Feather, Lightbulb, AlertTriangle, 
+            Star, ShieldAlert 
+        } = window.LucideReact;
+
+        /**
+         * ------------------------------------------------------------------
+         * CẤU HÌNH & API KEY (QUAN TRỌNG: ĐIỀN KEY CỦA BẠN VÀO ĐÂY)
+         * ------------------------------------------------------------------
+         */
+        const APP_CONFIG = {
+            name: "TKHA_VIP2026",
+            description: "Rèn luyện kiến thức GDPT 2018 - Chuẩn hóa & Chuyên sâu",
+            accessCode: "VIP2025",        
+            accessCodeSpecial: "SOCIAL2026", 
+            expiryDate: "2026-12-31", 
+            adminContact: "Admin TKHA (Zalo: 09xx...)",
+        };
+
+        const apiKey = "AIzaSyD-K33qa00ENVx39dG-TASL9EeONicc9EQ"; // <--- DÁN API KEY CỦA BẠN VÀO GIỮA HAI DẤU NGOẶC KÉP
+
+        // --- Hàm hỗ trợ MathJax ---
+        const MathRenderer = ({ text, className = "" }) => {
+            const containerRef = useRef(null);
+            useEffect(() => {
+                if (containerRef.current && window.MathJax && window.MathJax.typesetPromise) {
+                    containerRef.current.innerHTML = text;
+                    window.MathJax.typesetPromise([containerRef.current]).catch(err => console.log('MathJax error:', err));
+                } else if (containerRef.current) {
+                    containerRef.current.innerHTML = text;
+                }
+            }, [text]);
+            return <div ref={containerRef} className={`math-content leading-relaxed ${className}`} />;
+        };
+
+        // --- Hàm hỗ trợ Âm thanh ---
+        const pcmToWav = (base64Audio) => {
+            const binaryString = window.atob(base64Audio);
+            const len = binaryString.length;
+            const bytes = new Uint8Array(len);
+            for (let i = 0; i < len; i++) bytes[i] = binaryString.charCodeAt(i);
+            const buffer = new ArrayBuffer(44 + len);
+            const view = new DataView(buffer);
+            const writeString = (v, o, s) => { for (let i = 0; i < s.length; i++) v.setUint8(o + i, s.charCodeAt(i)); };
+            writeString(view, 0, 'RIFF'); view.setUint32(4, 36 + len, true); writeString(view, 8, 'WAVE'); 
+            writeString(view, 12, 'fmt '); view.setUint32(16, 16, true); view.setUint16(20, 1, true); 
+            view.setUint16(22, 1, true); view.setUint32(24, 24000, true); view.setUint32(28, 48000, true); 
+            view.setUint16(32, 2, true); view.setUint16(34, 16, true); writeString(view, 36, 'data'); 
+            view.setUint32(40, len, true);
+            new Uint8Array(buffer, 44).set(bytes);
+            return new Blob([buffer], { type: 'audio/wav' });
+        };
+
+        const cleanTextForTTS = (text) => {
+            let spoken = text;
+            spoken = spoken.replace(/\\frac\{([^}]+)\}\{([^}]+)\}/g, ' phân số $1 trên $2 ');
+            spoken = spoken.replace(/\\sqrt\{([^}]+)\}/g, ' căn bậc hai của $1 ');
+            spoken = spoken.replace(/\^2/g, ' bình phương ');
+            spoken = spoken.replace(/\^3/g, ' lập phương ');
+            spoken = spoken.replace(/\^\{([^}]+)\}/g, ' mũ $1 ');
+            spoken = spoken.replace(/\\approx/g, ' xấp xỉ ');
+            spoken = spoken.replace(/\\Rightarrow/g, ' suy ra ');
+            spoken = spoken.replace(/\\in/g, ' thuộc ');
+            spoken = spoken.replace(/\\infty/g, ' vô cực ');
+            spoken = spoken.replace(/\\pm/g, ' cộng trừ ');
+            spoken = spoken.replace(/\\leq/g, ' nhỏ hơn hoặc bằng ');
+            spoken = spoken.replace(/\\geq/g, ' lớn hơn hoặc bằng ');
+            spoken = spoken.replace(/\\neq/g, ' khác ');
+            spoken = spoken.replace(/\\pi/g, ' pi ');
+            spoken = spoken.replace(/\\int/g, ' tích phân ');
+            spoken = spoken.replace(/[\$\{\}\\]/g, ' '); 
+            return spoken.replace(/\s+/g, ' ').trim();
+        };
+
+        // --- Component Gameplay ---
+        const Gameplay = ({ level, subject, detailedTopic, onFinish, onBack }) => {
+            const [questions, setQuestions] = useState([]);
+            const [currentIndex, setCurrentIndex] = useState(0);
+            const [score, setScore] = useState(0);
+            const [userAnswers, setUserAnswers] = useState(null); 
+            const [showResult, setShowResult] = useState(false);
+            const [loading, setLoading] = useState(true);
+            const [isSpeaking, setIsSpeaking] = useState(false);
+            const [essayWordCount, setEssayWordCount] = useState(0);
+            
+            const audioRef = useRef(null);
+
+            useEffect(() => {
+                const fetchQuestions = async () => {
+                    setLoading(true);
+                    if (!apiKey) {
+                        alert("Chưa nhập API Key trong code!");
+                        onBack();
+                        return;
+                    }
+                    const seed = Math.random().toString(36).substring(7);
+                    let systemInstruction = "";
+                    let userPrompt = "";
+                    const context = `Môn học: ${subject}. Chủ đề chuyên sâu: ${detailedTopic}.`;
+
+                    if (level === 1) { 
+                        systemInstruction = `Bạn là chuyên gia tạo đề kiểm tra trắc nghiệm sáng tạo.`;
+                        userPrompt = `Tạo 12 câu hỏi trắc nghiệm (4 lựa chọn A,B,C,D) tập trung CHUYÊN SÂU vào "${context}". Mức độ: Nhận biết, Cơ bản, Siêu dễ. YÊU CẦU: Đa dạng cách hỏi, không trùng lặp. Mỗi câu 1 đáp án đúng. Mẫu JSON: [{"id": 1, "type": "mcq", "text": "...", "options": [{"id": "A", "text": "..."},...], "correctOptionId": "A", "explanation": "..."}]`;
+                    } else if (level === 2) { 
+                        systemInstruction = `Bạn là chuyên gia tạo đề thi Đúng/Sai.`;
+                        userPrompt = `Tạo 4 câu hỏi lớn dạng Đúng/Sai tập trung CHUYÊN SÂU vào "${context}". Mỗi câu lớn có 4 ý nhỏ (a,b,c,d). 2 ý Hiểu, 2 ý Vận dụng. Mẫu JSON: [{"id": 1, "type": "true_false", "text": "...", "statements": [{"id": "a", "text": "...", "isCorrect": true},...], "explanation": "..."}]`;
+                    } else if (level === 3) { 
+                        systemInstruction = `Bạn là chuyên gia toán thực tế.`;
+                        userPrompt = `Tạo 6 câu hỏi trả lời ngắn tập trung CHUYÊN SÂU vào "${context}". Mức độ: Vận dụng cao. YÊU CẦU: Bài toán THỰC TẾ, MỚI LẠ. ĐÁP ÁN LÀ SỐ THỰC DUY NHẤT. Ghi rõ quy ước làm tròn. Mẫu JSON: [{"id": 1, "type": "short_answer", "text": "...", "correctAnswer": "12.5", "explanation": "..."}]`;
+                    } else if (level === 4) { 
+                        systemInstruction = `Bạn là chuyên gia giáo dục Xã hội.`;
+                        userPrompt = `Tạo 1 câu hỏi nâng cao dạng văn bản chuyên sâu về "${context}". Yêu cầu: Nghị luận, phân tích, tư duy phản biện. Mẫu JSON: [{"id": 1, "type": "essay", "text": "...", "explanation": "Dàn ý..."}]`;
+                    }
+
+                    const fullPrompt = `${systemInstruction} NHIỆM VỤ: ${userPrompt} RÀNG BUỘC: JSON thuần túy (Raw Array). LaTeX dùng double backslash (\\\\). Logic giải thích khớp đáp án. Seed: ${seed}`;
+
+                    try {
+                        const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-preview-09-2025:generateContent?key=${apiKey}`;
+                        const res = await fetch(url, {
+                            method: 'POST', headers: { 'Content-Type': 'application/json' },
+                            body: JSON.stringify({ contents: [{ parts: [{ text: fullPrompt }] }] })
+                        });
+                        const data = await res.json();
+                        let txt = data.candidates?.[0]?.content?.parts?.[0]?.text || "";
+                        txt = txt.replace(/```json/g, '').replace(/```/g, '').trim();
+                        const start = txt.indexOf('['); const end = txt.lastIndexOf(']');
+                        if (start === -1 || end === -1) throw new Error("Invalid JSON");
+                        txt = txt.substring(start, end + 1);
+                        const fixedTxt = txt.replace(/\\([^"\\/bfnrtu])/g, '\\\\$1');
+                        
+                        try {
+                            const parsed = JSON.parse(fixedTxt);
+                            if(!parsed || parsed.length === 0) throw new Error("Empty Data");
+                            setQuestions(parsed);
+                        } catch (e1) {
+                            console.warn("Retrying raw parse...");
+                            setQuestions(JSON.parse(txt));
+                        }
+                    } catch (e) {
+                        console.error("AI Error:", e);
+                        alert("Lỗi kết nối hoặc xử lý. Vui lòng thử lại.");
+                        onBack();
+                    } finally {
+                        setLoading(false);
+                    }
+                };
+                fetchQuestions();
+            }, [level, subject, detailedTopic, onBack]);
+
+            const speak = async (text, isFeedback = false) => {
+                if (audioRef.current) { audioRef.current.pause(); }
+                if (!apiKey) return;
+                setIsSpeaking(true);
+                const prefix = isFeedback ? "" : "Câu hỏi: ";
+                const finalPrefix = text.length < 50 && !isFeedback ? "" : prefix;
+                const textToRead = `${isFeedback ? "" : finalPrefix} ${cleanTextForTTS(text)}`;
+
+                try {
+                    const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-preview-tts:generateContent?key=${apiKey}`;
+                    const res = await fetch(url, {
+                        method: 'POST', headers: {'Content-Type': 'application/json'},
+                        body: JSON.stringify({
+                            contents: [{ parts: [{ text: `Giọng nữ miền Tây Nam Bộ, rõ ràng: "${textToRead}"` }] }],
+                            generationConfig: { responseModalities: ["AUDIO"], speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: "Aoede" } } } }
+                        })
+                    });
+                    const data = await res.json();
+                    if (data.candidates?.[0]?.content?.parts?.[0]?.inlineData?.data) {
+                        const audioBlob = pcmToWav(data.candidates[0].content.parts[0].inlineData.data);
+                        const audioUrl = URL.createObjectURL(audioBlob);
+                        const audio = new Audio(audioUrl);
+                        audioRef.current = audio;
+                        audio.onended = () => setIsSpeaking(false);
+                        audio.play();
+                    }
+                } catch (e) {
+                    console.error("TTS Error", e);
+                    setIsSpeaking(false);
+                }
+            };
+
+            const handleNext = () => {
+                if (currentIndex < questions.length - 1) {
+                    setCurrentIndex(prev => prev + 1);
+                    setShowResult(false);
+                    setUserAnswers(null);
+                    setEssayWordCount(0);
+                } else {
+                    let maxScore = 0;
+                    if (level === 1) maxScore = questions.length;
+                    else if (level === 2) maxScore = questions.length * 4;
+                    else if (level === 3) maxScore = questions.length;
+                    else if (level === 4) maxScore = 10;
+                    onFinish(score, maxScore);
+                }
+            };
+
+            const handleOptionSelect = (opt) => {
+                if (showResult) return;
+                setUserAnswers(opt.id);
+            };
+
+            const checkAnswer = () => {
+                const q = questions[currentIndex];
+                let pointsGained = 0;
+                if (q.type === 'mcq') {
+                    if (userAnswers === q.correctOptionId) pointsGained = 1;
+                } else if (q.type === 'true_false') {
+                    let correctCount = 0;
+                    q.statements?.forEach(s => { if (userAnswers?.[s.id] === s.isCorrect) correctCount++; });
+                    pointsGained = correctCount;
+                } else if (q.type === 'short_answer') {
+                    const userStr = String(userAnswers || "").trim().toLowerCase();
+                    const correctStr = String(q.correctAnswer || "").trim().toLowerCase();
+                    if (!isNaN(parseFloat(userStr)) && !isNaN(parseFloat(correctStr))) {
+                        if (Math.abs(parseFloat(userStr) - parseFloat(correctStr)) < 0.000001) pointsGained = 1;
+                    } else {
+                        if (userStr === correctStr || userStr.includes(correctStr)) pointsGained = 1;
+                    }
+                } else if (q.type === 'essay') {
+                    pointsGained = 10;
+                }
+                setScore(prev => prev + pointsGained);
+                setShowResult(true);
+            };
+
+            if (loading) return (
+                <div className="flex flex-col items-center justify-center h-full text-emerald-600 animate-pulse">
+                    <Loader2 size={64} className="animate-spin mb-4"/>
+                    <h2 className="text-2xl font-bold">Đang tạo đề thi chuyên sâu...</h2>
+                    <p className="text-slate-500 font-bold">{subject}</p>
+                    <p className="text-sm text-orange-500">{detailedTopic}</p>
+                </div>
+            );
+
+            const q = questions[currentIndex];
+            if (!q) return <div>Lỗi dữ liệu</div>;
+
+            return (
+                <div className="flex flex-col h-full max-w-4xl mx-auto">
+                    <div className="flex justify-between items-center mb-4 bg-white/60 p-3 rounded-2xl backdrop-blur-sm border border-white">
+                        <span className="font-bold text-slate-600 flex items-center gap-2">
+                            <Target className="text-emerald-500" /> Câu {currentIndex + 1}/{questions.length}
+                        </span>
+                        <span className="font-black text-transparent bg-clip-text bg-gradient-to-r from-orange-500 to-amber-600 text-xl">
+                            Điểm: {score}
+                        </span>
+                    </div>
+
+                    <div className="flex-1 bg-white/90 backdrop-blur-xl rounded-[2rem] shadow-xl border border-white p-6 flex flex-col overflow-y-auto">
+                        <div className="mb-6">
+                            <h3 className="text-lg md:text-xl font-bold text-slate-800 mb-2 leading-relaxed">
+                                <MathRenderer text={q.text} />
+                            </h3>
+                            <button onClick={() => speak(q.text)} className={`p-2 rounded-full ${isSpeaking ? 'bg-orange-100 text-orange-500 animate-pulse' : 'bg-slate-100 text-slate-400'}`}>
+                                {isSpeaking ? <StopCircle size={20}/> : <Volume2 size={20}/>}
+                            </button>
+                        </div>
+
+                        <div className="flex-1">
+                            {q.type === 'mcq' && (
+                                <div className="grid grid-cols-1 gap-3">
+                                    {q.options?.map(opt => {
+                                        const isSelected = userAnswers === opt.id;
+                                        let btnClass = "p-4 rounded-xl text-left font-medium border-2 transition-all ";
+                                        if (showResult) {
+                                            if (opt.id === q.correctOptionId) btnClass += "bg-emerald-100 border-emerald-500 text-emerald-800";
+                                            else if (isSelected) btnClass += "bg-red-100 border-red-500 text-red-800";
+                                            else btnClass += "bg-slate-50 border-transparent opacity-50";
+                                        } else {
+                                            btnClass += isSelected ? "bg-blue-100 border-blue-500 text-blue-800" : "bg-white border-slate-200 hover:border-blue-300";
+                                        }
+                                        return (
+                                            <button key={opt.id} onClick={() => handleOptionSelect(opt)} disabled={showResult} className={btnClass}>
+                                                <span className="font-bold mr-2">{opt.id}.</span> <MathRenderer text={opt.text} className="inline"/>
+                                            </button>
+                                        )
+                                    })}
+                                </div>
+                            )}
+
+                            {q.type === 'true_false' && (
+                                <div className="space-y-4">
+                                    <p className="text-sm text-slate-500 italic">Chọn Đúng (Đ) hoặc Sai (S):</p>
+                                    {q.statements?.map(stmt => {
+                                        const userChoice = userAnswers?.[stmt.id];
+                                        const isUserCorrect = showResult && userChoice === stmt.isCorrect;
+                                        return (
+                                            <div key={stmt.id} className={`p-4 rounded-xl border border-slate-200 ${showResult ? (isUserCorrect ? "bg-emerald-50" : "bg-red-50") : "bg-white"} flex flex-col md:flex-row md:items-center gap-4`}>
+                                                <div className="flex-1"><MathRenderer text={stmt.text} /></div>
+                                                <div className="flex gap-2 shrink-0">
+                                                    <button onClick={() => !showResult && setUserAnswers({...userAnswers, [stmt.id]: true})} className={`px-4 py-2 rounded-lg font-bold border ${userChoice === true ? 'bg-blue-500 text-white' : 'bg-white text-slate-400'}`}>Đúng</button>
+                                                    <button onClick={() => !showResult && setUserAnswers({...userAnswers, [stmt.id]: false})} className={`px-4 py-2 rounded-lg font-bold border ${userChoice === false ? 'bg-blue-500 text-white' : 'bg-white text-slate-400'}`}>Sai</button>
+                                                </div>
+                                            </div>
+                                        )
+                                    })}
+                                </div>
+                            )}
+
+                            {q.type === 'short_answer' && (
+                                <div className="mt-4">
+                                    <input type="text" value={userAnswers || ""} onChange={(e) => !showResult && setUserAnswers(e.target.value)} placeholder="Nhập đáp án (Số thực)..." className="w-full p-4 text-xl font-bold text-center border-2 border-blue-200 rounded-2xl focus:border-blue-500 outline-none bg-blue-50" disabled={showResult} />
+                                    {showResult && (
+                                        <div className="mt-4 p-4 bg-emerald-50 border border-emerald-200 rounded-xl text-emerald-800">
+                                            <span className="font-bold">Đáp án đúng:</span> {q.correctAnswer}
+                                        </div>
+                                    )}
+                                </div>
+                            )}
+
+                            {q.type === 'essay' && (
+                                <div className="mt-2 h-full flex flex-col">
+                                    <textarea value={userAnswers || ""} onChange={(e) => { if(!showResult) { setUserAnswers(e.target.value); setEssayWordCount(e.target.value.split(/\s+/).filter(w=>w.length>0).length); }}} placeholder="Viết bài làm..." className="w-full flex-1 p-4 text-lg border-2 border-purple-200 rounded-2xl focus:border-purple-500 outline-none bg-white resize-none shadow-inner leading-relaxed" disabled={showResult} style={{minHeight: '300px'}} />
+                                    <div className="flex justify-between mt-2 text-sm text-slate-500 font-medium"><span><Feather size={14} className="inline mr-1"/> Hãy viết lời hay ý đẹp</span><span>{essayWordCount} từ</span></div>
+                                </div>
+                            )}
+                        </div>
+
+                        <div className="mt-6">
+                            {showResult ? (
+                                <div className="animate-scale-in">
+                                    <div className="bg-slate-50 p-4 rounded-xl border border-slate-200 mb-4 text-sm text-slate-600">
+                                        <strong className="text-orange-500 uppercase text-xs block mb-1 flex items-center gap-1"><Lightbulb size={12}/> Giải thích / Dàn ý:</strong>
+                                        <div className="whitespace-pre-wrap"><MathRenderer text={q.explanation} /></div>
+                                    </div>
+                                    <button onClick={handleNext} className="w-full py-4 bg-gradient-to-r from-emerald-500 to-teal-500 text-white font-bold rounded-xl shadow-lg hover:shadow-emerald-200 transition-all flex items-center justify-center gap-2">
+                                        {currentIndex < questions.length - 1 ? "Câu tiếp theo" : "Xem kết quả"} <ChevronRight/>
+                                    </button>
+                                </div>
+                            ) : (
+                                <button onClick={checkAnswer} disabled={(q.type === 'mcq' && !userAnswers) || (q.type === 'short_answer' && !userAnswers) || (q.type === 'true_false' && Object.keys(userAnswers || {}).length < 4) || (q.type === 'essay' && (!userAnswers || userAnswers.length < 10))} className="w-full py-4 bg-gradient-to-r from-blue-500 to-indigo-600 text-white font-bold rounded-xl shadow-lg hover:shadow-blue-200 transition-all disabled:opacity-50 disabled:cursor-not-allowed">
+                                    {q.type === 'essay' ? 'Nộp bài & Xem gợi ý' : 'Kiểm tra'}
+                                </button>
+                            )}
+                        </div>
+                    </div>
+                </div>
+            );
+        };
+
+        // --- Component App Chính ---
+        const App = () => {
+            const [state, setState] = useState('LOADING'); 
+            const [subject, setSubject] = useState("Toán học");
+            const [detailedTopic, setDetailedTopic] = useState("");
+            const [selectedLevel, setSelectedLevel] = useState(0);
+            const [finalScore, setFinalScore] = useState({score: 0, total: 0});
+            const [showSpecialLock, setShowSpecialLock] = useState(false);
+            
+            useEffect(() => {
+                try {
+                    const today = new Date();
+                    if (today > new Date(APP_CONFIG.expiryDate)) { setState('EXPIRED'); return; }
+                    const lic = localStorage.getItem('tkha_license');
+                    if (!lic) { setState('AUTH'); return; }
+                    const { code } = JSON.parse(lic);
+                    if (code !== APP_CONFIG.accessCode) { localStorage.removeItem('tkha_license'); setState('AUTH'); return; }
+                    setState('HOME');
+                } catch (e) { setState('AUTH'); }
+            }, []);
+
+            const handleLogin = (code) => {
+                const today = new Date();
+                if (today > new Date(APP_CONFIG.expiryDate)) { alert("Hết hạn sử dụng."); return; }
+                if (code === APP_CONFIG.accessCode) {
+                    localStorage.setItem('tkha_license', JSON.stringify({ code, date: Date.now() }));
+                    setState('HOME');
+                } else alert("Mã không đúng!");
+            };
+
+            const handleSpecialUnlock = (code) => {
+                if (code === APP_CONFIG.accessCodeSpecial) {
+                    localStorage.setItem('tkha_special_unlocked', 'true');
+                    setShowSpecialLock(false);
+                    alert("Đã mở khóa các môn Xã hội & Khác!");
+                } else alert("Mã mở khóa không đúng!");
+            };
+
+            const startLevel = (lvl) => {
+                if (!detailedTopic.trim()) { 
+                    alert("Vui lòng nhập nội dung chủ đề bài học để AI tạo đề chính xác!"); 
+                    document.getElementById('topic-input')?.focus();
+                    return; 
+                }
+                if (subject !== "Toán học" && !localStorage.getItem('tkha_special_unlocked')) {
+                    setShowSpecialLock(true);
+                    return;
+                }
+                if (lvl === 4 && ["Toán học", "Vật lý", "Hóa học", "Sinh học"].includes(subject)) {
+                    if(!confirm("Cấp độ Khám Phá thường dành cho các môn Xã hội. Tiếp tục?")) return;
+                }
+                setSelectedLevel(lvl);
+                setState('PLAYING');
+            };
+
+            const genericSubjects = ["Toán học", "Ngữ văn", "Vật lý", "Hóa học", "Sinh học", "Tiếng Anh", "Địa lý", "Lịch sử", "Giáo dục kinh tế và pháp luật", "Hoạt động trải nghiệm, hướng nghiệp", "Tin học"];
+            const getResultMessage = (score, total) => {
+                if (score === total) return "Xuất sắc! Bạn là thiên tài!";
+                const ratio = score / total;
+                if (ratio >= 0.8) return "Giỏi lắm! Chỉ còn một chút nữa thôi!";
+                if (ratio >= 0.5) return "Khá tốt, hãy cố gắng ôn luyện thêm!";
+                return "Bạn cần cố gắng nhiều hơn nữa để đạt điểm tối đa!";
+            };
+
+            return (
+                <React.Fragment>
+                    <div className="fixed inset-0 bg-pattern z-[-1] pointer-events-none"></div>
+                    {showSpecialLock && (
+                        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-sm p-4">
+                            <div className="bg-white rounded-3xl p-8 max-w-md w-full text-center shadow-2xl animate-scale-in">
+                                <ShieldAlert size={64} className="mx-auto text-orange-500 mb-4"/>
+                                <h3 className="text-2xl font-bold text-slate-800 mb-2">Yêu cầu mở khóa</h3>
+                                <p className="text-slate-500 mb-6">Môn <b>{subject}</b> yêu cầu mã mở rộng.</p>
+                                <input type="password" placeholder="Nhập mã mở rộng..." className="w-full p-4 border-2 border-slate-200 rounded-xl mb-4 text-center font-bold text-lg focus:border-orange-500 outline-none" onKeyDown={(e) => e.key === 'Enter' && handleSpecialUnlock(e.currentTarget.value)} />
+                                <div className="flex gap-3">
+                                    <button onClick={() => setShowSpecialLock(false)} className="flex-1 py-3 rounded-xl bg-slate-100 font-bold text-slate-600">Hủy</button>
+                                    <button onClick={(e) => handleSpecialUnlock(e.currentTarget.parentElement.previousElementSibling.value)} className="flex-1 py-3 rounded-xl bg-orange-500 text-white font-bold">Mở khóa</button>
+                                </div>
+                            </div>
+                        </div>
+                    )}
+
+                    <div className="min-h-screen flex flex-col p-4 md:p-8 max-w-6xl mx-auto">
+                        <header className="mb-6 text-center">
+                            <h1 className="text-4xl md:text-6xl font-black text-transparent bg-clip-text bg-gradient-to-r from-emerald-600 via-teal-500 to-blue-600 tracking-tighter drop-shadow-sm mb-2">{APP_CONFIG.name}</h1>
+                            <p className="text-slate-500 font-medium">{APP_CONFIG.description}</p>
+                        </header>
+
+                        {state === 'LOADING' && (
+                            <div className="max-w-md mx-auto w-full glass p-8 rounded-3xl shadow-xl text-center flex flex-col items-center justify-center min-h-[300px]">
+                                <Loader2 size={64} className="text-emerald-500 animate-spin mb-6" strokeWidth={1.5} />
+                                <h2 className="text-xl font-bold text-slate-700 animate-pulse">Đang khởi động hệ thống...</h2>
+                            </div>
+                        )}
+
+                        {state === 'AUTH' && (
+                            <div className="max-w-md mx-auto w-full glass p-8 rounded-3xl shadow-xl text-center">
+                                <div className="w-20 h-20 bg-emerald-100 text-emerald-600 rounded-full flex items-center justify-center mx-auto mb-6"><Lock size={40}/></div>
+                                <h2 className="text-2xl font-bold mb-4 text-slate-800">Cổng Bảo Mật</h2>
+                                <input type="password" placeholder="Nhập mã bản quyền..." className="w-full p-4 rounded-xl bg-white border border-slate-200 text-center font-bold text-xl tracking-widest outline-none focus:ring-4 ring-emerald-100 mb-4" onKeyDown={(e) => e.key === 'Enter' && handleLogin(e.currentTarget.value)} />
+                                <button onClick={(e) => handleLogin(e.currentTarget.previousElementSibling.value)} className="w-full py-4 bg-emerald-600 text-white font-bold rounded-xl hover:bg-emerald-700 transition-all">Truy cập ngay</button>
+                            </div>
+                        )}
+
+                        {state === 'EXPIRED' && (
+                            <div className="max-w-md mx-auto w-full glass p-8 rounded-3xl shadow-xl text-center border-2 border-red-100">
+                                <div className="w-20 h-20 bg-red-100 text-red-500 rounded-full flex items-center justify-center mx-auto mb-6"><AlertTriangle size={40}/></div>
+                                <h2 className="text-2xl font-bold mb-2 text-red-600">Quyền truy cập đã bị thu hồi</h2>
+                                <p className="text-slate-500 mb-6">Ứng dụng đã hết hạn.</p>
+                                <div className="bg-white p-4 rounded-xl border border-slate-100"><p className="font-bold text-slate-800">{APP_CONFIG.adminContact}</p></div>
+                            </div>
+                        )}
+
+                        {state === 'HOME' && (
+                            <div className="flex-1 flex flex-col items-center animate-scale-in">
+                                <div className="w-full max-w-3xl mb-10 bg-white p-6 rounded-3xl shadow-lg border border-slate-100">
+                                    <h3 className="text-lg font-bold text-slate-700 mb-4 flex items-center gap-2"><BookOpen className="text-orange-500"/> Chọn nội dung ôn luyện</h3>
+                                    <div className="flex flex-col gap-4">
+                                        <select value={subject} onChange={(e) => setSubject(e.target.value)} className="w-full p-4 text-lg font-medium rounded-xl border-2 border-slate-200 bg-slate-50 focus:border-emerald-500 outline-none cursor-pointer">
+                                            {genericSubjects.map(s => <option key={s} value={s}>{s}</option>)}
+                                        </select>
+                                        <div className="relative">
+                                            <input id="topic-input" type="text" value={detailedTopic} onChange={(e) => setDetailedTopic(e.target.value)} placeholder={`Nhập tên bài học/chủ đề cụ thể (VD: ${subject === 'Toán học' ? 'Tích phân' : 'Sóng cơ'}...)`} className="w-full p-4 pl-12 text-lg font-medium rounded-xl border-2 border-slate-200 bg-white focus:border-orange-400 outline-none shadow-inner" />
+                                            <Feather className="absolute left-4 top-1/2 transform -translate-y-1/2 text-slate-400" size={20}/>
+                                        </div>
+                                    </div>
+                                </div>
+                                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6 w-full">
+                                    {[
+                                        { lvl: 1, title: "Siêu Dễ", sub: "Trắc nghiệm (12 câu)", color: "emerald", icon: <Zap/> },
+                                        { lvl: 2, title: "Thử Sức", sub: "Đúng/Sai (4 câu)", color: "orange", icon: <CheckSquare/> },
+                                        { lvl: 3, title: "Về Đích", sub: "Thực tế & Vận dụng (6 câu)", color: "blue", icon: <Flag/> },
+                                        { lvl: 4, title: "Khám Phá", sub: "Văn bản chuyên sâu", color: "purple", icon: <Sparkles/> },
+                                    ].map(item => (
+                                        <button key={item.lvl} onClick={() => startLevel(item.lvl)} className={`group relative p-6 rounded-3xl bg-gradient-to-br from-white to-${item.color}-50 border-2 border-white hover:border-${item.color}-300 shadow-lg hover:shadow-2xl transition-all transform hover:-translate-y-2 flex flex-col items-center text-center h-full justify-between`}>
+                                            <div className={`w-16 h-16 rounded-2xl bg-${item.color}-100 text-${item.color}-600 flex items-center justify-center mb-4 group-hover:scale-110 transition-transform`}>{item.icon}</div>
+                                            <div><h3 className={`text-2xl font-black text-${item.color}-600 mb-1`}>{item.title}</h3><p className="text-slate-500 font-medium text-xs uppercase tracking-wider leading-relaxed">{item.sub}</p></div>
+                                        </button>
+                                    ))}
+                                </div>
+                            </div>
+                        )}
+
+                        {state === 'PLAYING' && (
+                            <div className="flex-1 h-full">
+                                <button onClick={() => setState('HOME')} className="mb-4 text-slate-400 hover:text-slate-600 flex items-center gap-1 font-bold text-sm"><Home size={16}/> Về trang chủ</button>
+                                <Gameplay level={selectedLevel} subject={subject} detailedTopic={detailedTopic} onFinish={(s, t) => { setFinalScore({score: s, total: t}); setState('RESULT'); }} onBack={() => setState('HOME')} />
+                            </div>
+                        )}
+
+                        {state === 'RESULT' && (
+                            <div className="max-w-xl w-full mx-auto glass p-10 rounded-[3rem] shadow-2xl text-center animate-scale-in mt-10">
+                                <div className="relative inline-block mb-8">
+                                    <div className="absolute inset-0 bg-yellow-400 blur-3xl opacity-20 rounded-full animate-pulse"></div>
+                                    {finalScore.score === finalScore.total ? <Star size={100} className="text-yellow-500 relative z-10 drop-shadow-md fill-yellow-400 animate-spin-slow" /> : <Trophy size={100} className="text-yellow-500 relative z-10 drop-shadow-md" />}
+                                </div>
+                                <h2 className="text-6xl font-black text-slate-800 mb-2">{finalScore.score}<span className="text-3xl text-slate-400">/{finalScore.total}</span></h2>
+                                <p className="text-slate-600 text-lg mb-10 font-bold">{getResultMessage(finalScore.score, finalScore.total)}</p>
+                                <div className="grid grid-cols-2 gap-4">
+                                    <button onClick={() => setState('HOME')} className="py-4 bg-slate-100 text-slate-600 font-bold rounded-2xl hover:bg-slate-200 transition-colors">Trang chủ</button>
+                                    <button onClick={() => setState('PLAYING')} className="py-4 bg-emerald-600 text-white font-bold rounded-2xl hover:bg-emerald-700 transition-colors shadow-lg shadow-emerald-200">Thử lại</button>
+                                </div>
+                            </div>
+                        )}
+                    </div>
+                </React.Fragment>
+            );
+        };
+
+        ReactDOM.createRoot(document.getElementById('root')).render(<App />);
+    </script>
+</body>
+</html>
